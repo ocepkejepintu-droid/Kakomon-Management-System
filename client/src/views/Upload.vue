@@ -151,6 +151,7 @@ interface DataType {
   branchName: string
   commitMessage: string
   newBranch: string
+  isUploading: boolean
 }
 export default (Vue as StateTypedVueConstructor).extend({
   name: 'Upload',
@@ -169,7 +170,8 @@ export default (Vue as StateTypedVueConstructor).extend({
       uploadedFiles: {},
       branchName: '',
       commitMessage: '',
-      newBranch: ''
+      newBranch: '',
+      isUploading: false
     }
   },
   mounted() {
@@ -196,7 +198,7 @@ export default (Vue as StateTypedVueConstructor).extend({
         return status === 'loading'
       }
 
-      return checkLoading(state.branches.status)
+      return checkLoading(state.branches.status) || this.isUploading
     },
 
     isDisabled(): boolean {
@@ -204,7 +206,8 @@ export default (Vue as StateTypedVueConstructor).extend({
         Object.keys(this.uploadedFiles).length < 1 ||
         !this.branchName ||
         this.branchName === 'master' ||
-        !this.commitMessage
+        !this.commitMessage ||
+        this.isUploading
       )
     },
 
@@ -225,15 +228,20 @@ export default (Vue as StateTypedVueConstructor).extend({
   },
   methods: {
     async upload(): Promise<void> {
-      await this.$store.dispatch('upload', {
-        files: this.uploadedFiles,
-        branch: this.branchName,
-        commitMessage: this.commitMessage
-      })
-      // 表面上のリセット
-      this.uploadedFiles = {}
-      this.branchName = ''
-      this.commitMessage = ''
+      this.isUploading = true
+      try {
+        await this.$store.dispatch('upload', {
+          files: this.uploadedFiles,
+          branch: this.branchName,
+          commitMessage: this.commitMessage
+        })
+        // 表面上のリセット
+        this.uploadedFiles = {}
+        this.branchName = ''
+        this.commitMessage = ''
+      } finally {
+        this.isUploading = false
+      }
     },
 
     dropFile(event: any): void {

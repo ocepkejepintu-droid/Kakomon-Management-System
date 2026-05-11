@@ -367,6 +367,82 @@ describe('Upload.vue', () => {
     expect(actions.upload).toHaveBeenCalled()
   })
 
+  it('アップロード中にはロード中表示にする', async () => {
+    state.branches = {
+      status: 'loaded',
+      data: {
+        master: 'sha1',
+        branch1: 'sha2'
+      }
+    }
+
+    let resolveUpload
+    actions.upload = jest.fn(
+      () =>
+        new Promise(resolve => {
+          resolveUpload = resolve
+        })
+    )
+    store = new Vuex.Store({
+      state,
+      mutations,
+      actions
+    })
+
+    const stubs = {
+      VkButton: Button,
+      VkDrop: Drop
+    }
+    const wrapper = shallowMount(Upload, {
+      store,
+      router,
+      localVue,
+      stubs
+    })
+    global.URL.createObjectURL = jest.fn(() => 'aaa')
+
+    await flushPromises()
+
+    wrapper.findAllComponents(Button).at(3).trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 5))
+    const branch1Button = wrapper
+      .findAllComponents(Button)
+      .filter(w => w.text() === 'branch1')
+    branch1Button.at(0).trigger('click')
+
+    const localImageInput = wrapper.find('input[type="file"]')
+    Object.defineProperty(localImageInput.element, 'files', {
+      get: jest.fn().mockReturnValue([{ name: 'hoge.png' }])
+    })
+    localImageInput.trigger('change')
+    await new Promise(resolve => setTimeout(resolve, 5))
+
+    const commitMessageInput = wrapper.find(
+      'input[placeholder="コミットメッセージ"]'
+    )
+    commitMessageInput.setValue('aho')
+    await new Promise(resolve => setTimeout(resolve, 5))
+
+    const uploadButton = wrapper
+      .findAllComponents(Button)
+      .filter(w => w.text() === 'アップロード')
+      .at(0)
+    uploadButton.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(actions.upload).toHaveBeenCalled()
+    expect(wrapper.vm.isLoading).toBe(true)
+    expect(wrapper.findComponent(Spinner).exists()).toBe(true)
+
+    resolveUpload()
+    await flushPromises()
+
+    expect(wrapper.vm.isLoading).toBe(false)
+    expect(wrapper.vm.uploadedFiles).toEqual({})
+    expect(wrapper.vm.branchName).toBe('')
+    expect(wrapper.vm.commitMessage).toBe('')
+  })
+
   it('Navbarのログアウトが押されるとログアウトの処理を行う', async () => {
     const stubs = {
       VkButton: Button
